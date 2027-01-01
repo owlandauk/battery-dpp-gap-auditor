@@ -1,0 +1,31 @@
+key,label,unit,reference,alias
+manufacturer,Manufacturer,,VI A.1,Producer
+model,Model,,VI A.2,Part number
+category,Battery category,,VI A.2,Category
+plant,Manufacturing location,,VI A.3,Factory
+manufactured,Manufacturing month,,VI A.4,Production month
+mass,Weight,kg,VI A.5,Mass
+chemistry,Chemistry,,VI A.7,Cell chemistry
+hazards,Hazardous substances except Hg Cd Pb,,VI A.8,Hazardous substances
+extinguisher,Extinguishing agent,,VI A.9,Fire suppressant
+critical,Critical raw materials above 0.1 wt%,,VI A.10,Critical materials above 0.1 wt%
+renewable,Renewable content,%,XIII 1(f),
+capacity,Rated capacity,Ah,XIII 1(g),Rated charge
+minVoltage,Minimum voltage,V,XIII 1(h),Min voltage
+nomVoltage,Nominal voltage,V,XIII 1(h),Rated voltage
+maxVoltage,Maximum voltage,V,XIII 1(h),Max voltage
+power,Original power capability,W,XIII 1(i),Original power
+lifetime,Expected cycle life,cycles,XIII 1(j),Cycle life
+test,Cycle life reference test,,XIII 1(j),Test standard
+exhaustion,Exhaustion threshold,%,XIII 1(k),
+storage,Idle temperature range and test,,XIII 1(l),
+warranty,Calendar warranty,months,XIII 1(m),Warranty
+efficiency,Initial round trip efficiency,%,XIII 1(n),
+midEfficiency,Round trip efficiency at half life,%,XIII 1(n),
+cellResistance,Cell resistance,mΩ,XIII 1(o),
+packResistance,Pack resistance,mΩ,XIII 1(o),
+cRate,Cycle test C-rate,C,XIII 1(p),
+declaration,EU declaration of conformity,,XIII 1(r),EU DoC
+waste,Waste management information,,XIII 1(s),
+recycledLi,Recycled lithium share,%,XIII 1(e) + Art. 8(1),
+energy,Rated energy,Wh,Supplementary,Energy
