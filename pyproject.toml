@@ -1,7 +1,9 @@
 [project]
 name = "battery-dpp-gap-auditor"
 version = "0.3.0"
-description = "Evidence-linked battery passport readiness checks"
+description = "Screen EV battery passport data from supplier documents for gaps and conflicts with SHACL."
+keywords = ["battery-passport", "dpp", "shacl", "knowledge-graph"]
+license = "MIT"
 requires-python = ">=3.10"
 dependencies = [
     "pymupdf>=1.24",

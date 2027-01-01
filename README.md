@@ -1,24 +1,63 @@
 # Battery DPP Gap Auditor
 
-Which supplier claims can go into an EV battery passport draft, and which ones need another email to the supplier?
+Find missing, conflicting or invalid EV battery passport data in supplier PDFs, Excel files and CSVs, with citations back to the source.
 
-The bundled synthetic pack shows the difference. Engineering reports **72 kWh** and the supplier reports **72,000 Wh**. Both support the same value. Engineering also reports **360 V** while the lab reports **355 V**. The report keeps both citations and withholds nominal voltage from the JSON-LD draft.
-
-![NC-72 evidence review with two conflicting specifications](docs/report.png)
-
-The demo has accepted evidence for **18 of 28 required fields**. Download the ten outstanding requests as a supplier checklist. The checklist leaves out internal filenames, extracted values and other suppliers' claims.
+![NC-72 report showing 19 present fields, 10 gaps and 1 future field, with conflicting voltage readings from a PDF and an Excel sheet](docs/report-screenshot.png)
 
 ## Try it offline
 
-Install [uv](https://docs.astral.sh/uv/) and run from the repository root.
+Install [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands in a terminal. The first setup downloads Python 3.12 if needed and installs the dependencies. The sample audit runs locally without an API key.
 
 ```sh
+git clone https://github.com/owlandauk/battery-dpp-gap-auditor.git
+cd battery-dpp-gap-auditor
 uv sync --locked --python 3.12
 uv run battery-audit examples/NC-72 --as-of 2027-02-18
-uv run python -m unittest discover -s tests -v
 ```
 
-Open `out/report.html` in a browser. Select a count and search by field, filename or value to filter the evidence table. The synthetic example has **19 present, 7 missing, 2 conflicting, 1 invalid and 1 future** field. The initial efficiency of 105% fails the percentage check. The draft fails SHACL by design.
+**Open `out/report.html` in your browser.** The synthetic sample should show **19 present / 7 missing / 2 conflicting / 1 invalid / 1 future**. The draft fails SHACL by design.
+
+Select **Conflict** to compare **360 V** in the PDF with **355 V** in the spreadsheet. The draft leaves out nominal voltage. In contrast, **72 kWh** and **72,000 Wh** agree after conversion.
+
+The coverage ring counts only required fields. Of the 19 present fields, rated energy is supplemental, so **18 of 28 required fields** have accepted evidence. Download the ten outstanding requests as a CSV without internal filenames or supplier values.
+
+## How it works
+
+**LLMs extract, deterministic rules judge.** The offline parser matches known labels. An optional LLM can extract candidates from unmatched lines.
+
+1. Parse documents, record page or cell references and normalize units.
+2. Validate candidate values against SHACL shapes for the audit date.
+3. Withhold conflicting and invalid values from the JSON-LD draft.
+4. Validate the draft with SHACL, then write the gap report and supplier checklist.
+
+## Use your own data
+
+Create a folder named `supplier-data` for **one EV battery model**. Save this [CSV template](examples/template/battery.csv) as `supplier-data/battery.csv` and replace the sample values. The three columns are **label, value, unit**. Omit the header and leave the unit empty for text.
+
+```csv
+Manufacturer,Northcell Demo GmbH,
+Model,NC-72,
+Battery category,EV,
+Chemistry,NMC,
+Rated capacity,200,Ah
+Nominal voltage,360,V
+Rated energy,72,kWh
+Weight,465,kg
+```
+
+```sh
+uv run battery-audit supplier-data --as-of 2027-02-18 --out out/review
+```
+
+Open `out/review/report.html`. Omit `--as-of` to use today's date. Rerunning replaces files in the selected output folder. Keep supplier documents and internal reports private.
+
+- **PDF** — Use one `Label: value` per line, such as `Rated capacity: 200 Ah`. Scans need OCR first. Run it separately or use [local Tesseract with `--ocr`](#try-a-scan-and-a-german-spreadsheet).
+- **CSV and Excel** — Use UTF-8 CSV or XLSX with the [recognized labels](auditor/profile.csv). Horizontal sheets need at least two recognized headers in one row. Put units in the cell or header, e.g. `Weight [kg]`. Formulas use cached results. Use decimal points or enable `--decimal-comma`. Avoid thousands separators.
+- **Optional LLM** — With `--llm`, unmatched lines go to the configured Anthropic endpoint. Only enable this for approved data. Set `ANTHROPIC_MODEL` and `ANTHROPIC_API_KEY` or configure the SDK for your gateway. Check mappings and extraction notes manually. A verbatim quote can still be assigned to the wrong field.
+
+## Output files
+
+A successful command means the report was written. Check `conforms` in `report.json` and review the findings before using the draft.
 
 | File in out/ | Contents |
 | --- | --- |
@@ -64,33 +103,18 @@ uv run battery-audit examples/DE-48 --as-of 2027-02-18 --ocr --decimal-comma --o
 
 Look for **400 V** in both CSV cell C2 and the scanned first page. The energy header supplies kWh, so 48,5 becomes 48,500 Wh. The OCR path runs locally on pages with no text layer. It uses English recognition and expects label-value lines. Check OCR values manually, especially decimal points and units. If OCR fails, the report lists a warning. Combining OCR with `--llm` can send unmatched recognized lines to the model endpoint.
 
-## How evidence becomes a draft
-
-```mermaid
-flowchart LR
-    A[PDF / XLSX / CSV] --> B[Local readers and optional OCR]
-    B --> C[Field mapping]
-    C -->|Unmatched lines only| D[Optional LLM]
-    D -->|Verified quotes| E[Unit conversion]
-    C --> E
-    E --> F[SHACL checks on candidates]
-    F --> G[Evidence report and checklist]
-    F --> H[Accepted JSON-LD values]
-    H --> I[Draft SHACL validation]
-```
-
-## Review your own documents
-
-Place files for **one EV battery model** in a dedicated directory and run `uv run battery-audit supplier-data --out out/review`. The date defaults to today. Use `--as-of 2027-02-18` to simulate the passport start date. Output files are replaced on rerun. Keep supplier files and reports private.
-
-- Text PDFs use one label and value per line, such as `Rated capacity: 200 Ah`. Enable `--ocr` for image-only pages.
-- XLSX and UTF-8 CSV support vertical label, value and optional unit columns. Formulas use cached results. Horizontal tables need at least two recognized headers in one row. Put units in the header, e.g. `Nennspannung [V]`, or in the cell. The reader supports a limited set of German aliases. Use decimal points by default, or enable `--decimal-comma` for decimal commas. Avoid thousands separators. If multiple distinct model IDs are extracted, the audit stops before writing outputs. A failed run leaves any existing output unchanged. See the [examples](examples/NC-72) and [field dictionary](auditor/profile.csv).
-- The offline parser matches known labels. A quantity must use a supported unit of the correct dimension. Energy cannot substitute for charge capacity. Text comparisons are conservative and use exact normalized strings.
-- With `--llm`, unmatched lines are sent to the configured Anthropic endpoint. Only enable this for approved data. Set `ANTHROPIC_MODEL` and `ANTHROPIC_API_KEY` or configure the SDK for your gateway. Model claims require a known key and a verbatim quote from the selected line. Check mappings manually. If the endpoint fails, review extraction notes for skipped lines.
-- Python converts units before SHACL checks datatypes, counts and selected ranges. The auditor validates all candidates, removes disputed or invalid fields, then validates the draft again. A successful CLI exit means the report was generated. Inspect `conforms` and individual findings separately.
-
 ## Scope and legal references
 
 This experimental 30-field screening profile draws on the [original EU Regulation 2023/1542](https://eur-lex.europa.eu/eli/reg/2023/1542/oj), Article 77, Annex XIII section 1 and Annex VI part A. The local example.org terms and validation choices have no official status. Rated energy is supplemental. The profile omits topics including carbon footprint, sourcing and restricted-access data. It does not certify compliance, check the truth of claims or validate the contents of referenced documents.
 
 For planning, the profile marks 28 selected fields required from 18 February 2027. Earlier audits can pass SHACL with no data. Recycled lithium is a conditional example. Under Article 8(1), the later of 18 August 2028 and 24 months after the relevant delegated act enters into force applies, subject to composition and scope. The tool flags manual review from the earliest date. Check current consolidated law, delegated acts and product applicability before operational use.
+
+## Tests
+
+```sh
+uv run python -m unittest discover -s tests -v
+```
+
+## License
+
+[MIT](LICENSE) applies to this project's code and documentation. Dependencies retain their own licenses.
