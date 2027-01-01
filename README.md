@@ -25,9 +25,34 @@ Open `out/report.html` in a browser. Select a count and search by field, filenam
 | report.html | Standalone internal review with file and page, row or cell range |
 | requests.csv | Required gaps with blank response and evidence columns |
 | report.json | Original claims, normalized values, findings, extraction notes and draft errors |
+| evidence.ttl | PROV-O evidence graph including disputed and invalid claims |
 | draft.jsonld | Accepted values and their canonical units in a local vocabulary |
 | profile.ttl | SHACL shapes generated for the audit date |
 | validation.ttl | SHACL validation of the serialized draft |
+
+## What happens if a document is withdrawn?
+
+Open **Document impact** and expand **Engineering.pdf**. Eleven fields would lose their only support, four retain other evidence and two need review. The preview uses a SPARQL query on the evidence graph. Byte-identical copies count as one source. A different file hash alone cannot establish that two suppliers are independent.
+
+Each finding links to candidate claims, including rejected values. Claims carry the extraction method, raw text, normalized value when available, source location and a link to a document with its SHA-256 digest. The local profile records dates, conditions and references. Review the [project scope](PROJECT.md) and [remaining work](PROGRESS.md).
+
+### Read-only local API
+
+After generating a fresh v0.3 audit, run the following command and open [the local report](http://127.0.0.1:8765/).
+
+```sh
+uv run battery-review out
+```
+
+The server reads a trusted local snapshot on startup. Restart it to load another revision. It binds to loopback and has no authentication. Keep it private.
+
+| GET | Result |
+| --- | --- |
+| /api/audit | Complete internal report |
+| /api/fields/nomVoltage | Field requirements, claims and validation issues |
+| /api/impact?document=Engineering.pdf | Fields affected by withdrawing the file and identical copies |
+| /api/evidence.ttl | RDF graph |
+| /api/requests.csv | Supplier checklist |
 
 ## Try a scan and a German spreadsheet
 

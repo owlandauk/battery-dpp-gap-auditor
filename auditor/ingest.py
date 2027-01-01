@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import json
 import os
 import re
@@ -32,6 +33,10 @@ class Claim(BaseModel):
     field: str
     raw: str
     source: str
+    document: str
+    sha256: str
+    location: str
+    method: str
 
 
 class Selection(BaseModel):
@@ -66,6 +71,11 @@ def extract(folder, use_llm=False, ocr=False):
         if path.suffix.lower() not in {".pdf", ".csv", ".xlsx"}:
             warnings.append(f"Skipped unsupported file {path.name}")
             continue
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        document = dict(document=path.name, sha256=digest.hexdigest())
         pending = []
         before = len(claims)
         for loc, line in rows(path, ALIASES, clean, warnings, ocr):
@@ -75,13 +85,14 @@ def extract(folder, use_llm=False, ocr=False):
             parts = re.split(r"\s*[:=|]\s*", line, maxsplit=1)
             key = ALIASES.get(clean(parts[0]))
             if key and len(parts) == 2 and parts[1]:
-                claims.append(Claim(field=key, raw=parts[1], source=src))
+                claims.append(Claim(field=key, raw=parts[1], source=src, location=loc,
+                                    method="ocr" if " OCR line " in loc else "rules", **document))
             else:
-                pending.append((src, line))
+                pending.append((src, line, loc))
         unmatched = set(range(len(pending)))
         if active:
             for start in range(0, len(pending), 30):
-                lines = [line for _, line in pending[start:start+30]]
+                lines = [line for _, line, _ in pending[start:start+30]]
                 try:
                     picks = llm(lines)
                 except (anthropic.APIError, ValidationError, KeyError, ValueError,
@@ -93,7 +104,8 @@ def extract(folder, use_llm=False, ocr=False):
                     if (0 <= pick.index < len(lines) and pick.field in PROFILE
                             and pick.quote.strip() and pick.quote in lines[pick.index]):
                         i = start + pick.index
-                        claims.append(Claim(field=pick.field, raw=pick.quote, source=pending[i][0]))
+                        claims.append(Claim(field=pick.field, raw=pick.quote, source=pending[i][0],
+                                            location=pending[i][2], method="llm", **document))
                         unmatched.discard(i)
                     else:
                         warnings.append(f"{path.name} · rejected unsupported model claim")

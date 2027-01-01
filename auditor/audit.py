@@ -1,27 +1,18 @@
 import json
 import re
-from datetime import date
 from decimal import Decimal
 
 from pyshacl import validate
 from rdflib import Graph, Literal, Namespace, RDF, SH, XSD
 
 from .ingest import PROFILE, extract
+from .evidence import evidence_graph
+from .regulations import VERSION, START, requirement, timing
 
 NS = Namespace("https://example.org/battery-audit/v1/")
-START = date(2027, 2, 18)
-EARLIEST = date(2028, 8, 18)
 FACTORS = {"kg": {"g": "0.001"}, "Wh": {"kWh": "1000"}, "W": {"kW": "1000"},
            "V": {"mV": "0.001"}, "Ah": {"mAh": "0.001"}, "mΩ": {"Ω": "1000", "mOhm": "1", "Ohm": "1000"},
            "months": {"years": "12"}}
-
-
-def timing(key, day):
-    if key == "energy":
-        return "Optional"
-    if key == "recycledLi":
-        return "Future" if day < EARLIEST else "Review"
-    return "Required" if day >= START else "Future"
 
 
 def normalize(raw, unit, decimal_comma=False):
@@ -84,11 +75,11 @@ def audit(folder, out, day, use_llm=False, *, ocr=False, decimal_comma=False):
     rules = shapes(day)
     candidates = Graph()
     candidates.add((NS.draft, RDF.type, NS.EVBattery))
-    fields = {k: dict(s, timing=timing(k, day), evidence=[]) for k, s in PROFILE.items()}
+    fields = {k: dict(s, timing=timing(k, day), requirement=requirement(s, day), evidence=[]) for k, s in PROFILE.items()}
     for claim in claims:
         spec = fields[claim.field]
         value = normalize(claim.raw, spec["unit"], decimal_comma)
-        spec["evidence"].append(dict(raw=claim.raw, source=claim.source, normalized=value))
+        spec["evidence"].append(dict(**claim.model_dump(exclude={"field"}), normalized=value))
         # Unconvertible quantities stay strings so SHACL rejects the datatype.
         term = Literal(claim.raw if value is None else value,
                        datatype=XSD.decimal if value is not None and spec["unit"] else XSD.string)
@@ -115,11 +106,12 @@ def audit(folder, out, day, use_llm=False, *, ocr=False, decimal_comma=False):
                                if k in draft and v["unit"]}
     data = Graph().parse(data=json.dumps(draft), format="json-ld")
     ok, errors, result = check(data, rules)
-    report = dict(as_of=str(day), ocr=ocr, decimal_comma=decimal_comma, conforms=ok, fields=fields, warnings=warnings,
+    report = dict(profile=VERSION, as_of=str(day), ocr=ocr, decimal_comma=decimal_comma, conforms=ok, fields=fields, warnings=warnings,
                   draft_issues=errors, extraction=("hybrid with offline fallback" if any(w.startswith("LLM unavailable") for w in warnings) else "hybrid") if use_llm else "offline")
     out.mkdir(exist_ok=True, parents=True)
     for name, obj in [("draft.jsonld", draft), ("report.json", report)]:
         (out / name).write_text(json.dumps(obj, indent=2, ensure_ascii=False), encoding="utf8")
+    evidence_graph(report).serialize(out / "evidence.ttl", format="turtle")
     rules.serialize(out / "profile.ttl", format="turtle")
     result.serialize(out / "validation.ttl", format="turtle")
     return report

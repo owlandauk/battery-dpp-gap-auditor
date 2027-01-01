@@ -1,9 +1,33 @@
 from base64 import b64encode
 from .requests_csv import checklist
+from .evidence import evidence_graph, impact
 from collections import Counter
 from html import escape as esc
 
 ORDER = ["Conflict", "Invalid", "Missing", "Review", "Future", "Present", "Optional"]
+
+
+def document_panel(report):
+    fields = report["fields"]
+    files = sorted({e["document"] for f in fields.values() for e in f["evidence"]})
+    if not files:
+        return ""
+    graph = evidence_graph(report)
+    items = []
+    for filename in files:
+        effects = impact(graph, filename)
+        groups = []
+        for key, label in [("loses_support", "Lose support"),
+                           ("still_supported", "Other evidence remains"),
+                           ("needs_review", "Already disputed or invalid")]:
+            names = [esc(fields[k]["label"]) for k in effects[key]]
+            groups.append(f"<li><strong>{label} ({len(names)})</strong> · {', '.join(names) or '—'}</li>")
+        count = len(effects["loses_support"])
+        items.append(f"<details><summary>{esc(filename)} · {count} would lose support</summary>"
+                     f"<ul>{''.join(groups)}</ul></details>")
+    return (f'<details class="impact"><summary>Document impact · {len(files)} files</summary>'
+            '<p>What if a document and its identical copies were withdrawn? '
+            'This preview leaves the audit unchanged.</p>' + "".join(items) + "</details>")
 
 
 def render(report):
@@ -54,6 +78,7 @@ def render(report):
 <p>{'With accepted evidence' if total else 'No fields due on this date'}</p>
 <small>Local screening profile</small></div></aside></article>
 <nav><button data-filter="All" aria-pressed="true">All fields<b>{len(fields)}</b></button>{cards}</nav>
+{document_panel(report)}
 <div class="tools"><h2>Evidence register</h2>
 <input type="search" aria-label="Search evidence" placeholder="Search fields, files or values">
 <output aria-live="polite">{len(fields)} fields</output></div>
@@ -118,6 +143,8 @@ section{overflow:auto;border-radius:12px;background:white}table{width:100%;borde
 td,th{padding:16px;border-bottom:1px solid #dee5e4;vertical-align:top;overflow-wrap:anywhere}
 td:first-child{width:31%}td:nth-child(2){width:28%}th{background:#dfe9e6;font-size:13px}
 td div+div{border-top:1px dashed #d2dddd;margin-top:9px;padding-top:9px}details,footer{margin-top:16px}
+.impact{background:white;border-radius:10px;padding:14px 18px;overflow-wrap:anywhere}
+.impact>summary{font-weight:650}.impact details{border-top:1px solid #dfe9e6;padding-top:10px}
 #empty{padding:14px}footer a{color:#166553}
 @media(max-width:720px){article{padding:22px}header{flex-wrap:wrap}.ring{width:88px}.ring b{font-size:21px}
 aside{gap:10px}aside strong{font-size:15px}thead{display:none}tr:not([hidden]),td{display:block}

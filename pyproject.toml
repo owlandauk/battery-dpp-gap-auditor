@@ -1,13 +1,26 @@
 [project]
 name = "battery-dpp-gap-auditor"
-version = "0.2.0"
+version = "0.3.0"
 description = "Evidence-linked battery passport readiness checks"
 requires-python = ">=3.10"
-dependencies = ["pymupdf>=1.24", "openpyxl>=3.1", "rdflib>=7", "pyshacl>=0.30", "pydantic>=2.8", "anthropic>=0.50"]
+dependencies = [
+    "pymupdf>=1.24",
+    "openpyxl>=3.1",
+    "rdflib>=7",
+    "pyshacl>=0.30",
+    "pydantic>=2.8",
+    "anthropic>=0.50",
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+]
 [project.scripts]
+battery-review = "auditor.api:main"
 battery-audit = "auditor.cli:main"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["auditor"]
+
+[dependency-groups]
+dev = ["httpx>=0.27"]
