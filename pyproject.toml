@@ -1,6 +1,6 @@
 [project]
 name = "battery-dpp-gap-auditor"
-version = "0.1.0"
+version = "0.2.0"
 description = "Evidence-linked battery passport readiness checks"
 requires-python = ">=3.10"
 dependencies = ["pymupdf>=1.24", "openpyxl>=3.1", "rdflib>=7", "pyshacl>=0.30", "pydantic>=2.8", "anthropic>=0.50"]

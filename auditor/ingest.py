@@ -5,9 +5,7 @@ import re
 from pathlib import Path
 
 import anthropic
-import pymupdf
-from openpyxl import load_workbook
-from openpyxl.utils import get_column_letter
+from .readers import rows
 from pydantic import BaseModel, ValidationError
 
 with Path(__file__).with_name("profile.csv").open(encoding="utf8") as f:
@@ -22,37 +20,18 @@ ALIASES = {clean(s): k for k, r in PROFILE.items()
            for s in (k, r["label"], r["alias"]) if s}
 
 
+ALIASES.update({
+    "hersteller": "manufacturer", "modell": "model", "gewicht": "mass",
+    "nennspannung": "nomVoltage", "nennkapazität": "capacity", "nennenergie": "energy",
+    "zellchemie": "chemistry", "herstellungsort": "plant", "batteriekategorie": "category",
+    "mindestspannung": "minVoltage", "maximalspannung": "maxVoltage",
+})
+
+
 class Claim(BaseModel):
     field: str
     raw: str
     source: str
-
-
-def rows(path):
-    if path.suffix.lower() == ".pdf":
-        with pymupdf.open(path) as doc:
-            for page in doc:
-                for i, line in enumerate(page.get_text().splitlines(), 1):
-                    yield f"p.{page.number+1} line {i}", line.strip()
-    elif path.suffix.lower() == ".xlsx":
-        book = load_workbook(path, read_only=True, data_only=True)
-        try:
-            for sheet in book:
-                for i, row in enumerate(sheet.values, 1):
-                    cells = [(get_column_letter(j), str(v).strip())
-                             for j, v in enumerate(row, 1) if v is not None]
-                    if cells:
-                        yield (f"{sheet.title}!{cells[0][0]}{i}:{cells[-1][0]}{i}",
-                               " | ".join(v for _, v in cells))
-        finally:
-            book.close()
-    else:
-        with path.open(encoding="utf-8-sig", newline="") as f:
-            sample = f.read(4096)
-            f.seek(0)
-            delimiter = ";" if sample.count(";") > sample.count(",") else ","
-            for i, row in enumerate(csv.reader(f, delimiter=delimiter), 1):
-                yield f"row {i}", " | ".join(v.strip() for v in row)
 
 
 class Selection(BaseModel):
@@ -78,7 +57,7 @@ def llm(lines):
     return Batch.model_validate_json(reply.content[0].text).claims
 
 
-def extract(folder, use_llm=False):
+def extract(folder, use_llm=False, ocr=False):
     claims, warnings = [], []
     active = use_llm
     for path in sorted(folder.iterdir()):
@@ -89,7 +68,7 @@ def extract(folder, use_llm=False):
             continue
         pending = []
         before = len(claims)
-        for loc, line in rows(path):
+        for loc, line in rows(path, ALIASES, clean, warnings, ocr):
             if not line:
                 continue
             src = f"{path.name} · {loc}"

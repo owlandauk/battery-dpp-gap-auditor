@@ -24,12 +24,14 @@ def timing(key, day):
     return "Required" if day >= START else "Future"
 
 
-def normalize(raw, unit):
+def normalize(raw, unit, decimal_comma=False):
     value = " ".join(raw.replace("|", " ").split())
     if value.casefold() in {"", "-", "n/a", "tbc", "tbd", "unknown", "null"}:
         return None
     if not unit:
         return value
+    if decimal_comma:
+        value = value.replace(",", ".")
     m = re.fullmatch(r"([+-]?\d+(?:\.\d+)?)\s*([^\s]*)", value)
     if not m:
         return None
@@ -77,15 +79,15 @@ def check(graph, rules):
     return ok, failures, result
 
 
-def audit(folder, out, day, use_llm=False):
-    claims, warnings = extract(folder, use_llm)
+def audit(folder, out, day, use_llm=False, *, ocr=False, decimal_comma=False):
+    claims, warnings = extract(folder, use_llm, ocr)
     rules = shapes(day)
     candidates = Graph()
     candidates.add((NS.draft, RDF.type, NS.EVBattery))
     fields = {k: dict(s, timing=timing(k, day), evidence=[]) for k, s in PROFILE.items()}
     for claim in claims:
         spec = fields[claim.field]
-        value = normalize(claim.raw, spec["unit"])
+        value = normalize(claim.raw, spec["unit"], decimal_comma)
         spec["evidence"].append(dict(raw=claim.raw, source=claim.source, normalized=value))
         # Unconvertible quantities stay strings so SHACL rejects the datatype.
         term = Literal(claim.raw if value is None else value,
@@ -107,11 +109,13 @@ def audit(folder, out, day, use_llm=False):
             status = "Present"
             draft[key] = {"@value": values.pop(), "@type": str(XSD.decimal if spec["unit"] else XSD.string)}
         spec.update(status=status, issues=sorted(problems.get(key, [])))
+    if fields["model"]["status"] == "Conflict":
+        raise ValueError("Multiple model identifiers found. Split the input into one folder per model.")
     draft["canonicalUnits"] = {k: v["unit"] for k, v in fields.items()
                                if k in draft and v["unit"]}
     data = Graph().parse(data=json.dumps(draft), format="json-ld")
     ok, errors, result = check(data, rules)
-    report = dict(as_of=str(day), conforms=ok, fields=fields, warnings=warnings,
+    report = dict(as_of=str(day), ocr=ocr, decimal_comma=decimal_comma, conforms=ok, fields=fields, warnings=warnings,
                   draft_issues=errors, extraction=("hybrid with offline fallback" if any(w.startswith("LLM unavailable") for w in warnings) else "hybrid") if use_llm else "offline")
     out.mkdir(exist_ok=True, parents=True)
     for name, obj in [("draft.jsonld", draft), ("report.json", report)]:

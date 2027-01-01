@@ -8,6 +8,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr
       - run: uv sync --locked --python 3.12
       - run: uv run --locked python -m unittest discover -s tests -v
       - run: uv run --locked battery-audit examples/NC-72 --as-of 2027-02-18
+      - run: uv run --locked battery-audit examples/DE-48 --as-of 2027-02-18 --ocr --decimal-comma --out out/de
